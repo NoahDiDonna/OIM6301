@@ -100,7 +100,7 @@ def _(mo, pl, requests):
         town_rows = pl.DataFrame(_records).select(town_columns)
 
     county_rows.shape, town_rows.shape
-    return
+    return (town_rows,)
 
 
 @app.cell(hide_code=True)
@@ -506,6 +506,70 @@ def _(mo):
 
     **Going further.** Answer one question of your own about the towns with `GROUP BY`, and check it in polars on `town_rows`. Or download the TV show database from [Downloads](https://oim6301.github.io/downloads/), keep it out of your repository, and answer the two TV show questions from the topic slides.
     """)
+    return
+
+
+@app.cell
+def _(ask):
+    ask("""
+        SELECT county, count(*) AS towns
+        FROM towns
+        GROUP BY county
+        ORDER BY county
+    """)
+    return
+
+
+@app.cell
+def _(ask):
+    ask("SELECT name, towns FROM counties ORDER BY name")
+    return
+
+
+@app.cell
+def _(ask):
+    ask("SELECT count(*) AS towns FROM towns")
+    return
+
+
+@app.cell
+def _(ask):
+    ask("""
+        SELECT
+            county,
+            sum(population) AS total_population,
+            sum(CASE WHEN average_single_family_bill_dollars > 10000 THEN population ELSE 0 END) AS high_bill_population,
+            round(
+                100.0 * sum(CASE WHEN average_single_family_bill_dollars > 10000 THEN population ELSE 0 END)
+                / sum(population),
+                1
+            ) AS pct_high_bill
+        FROM towns
+        GROUP BY county
+        ORDER BY county
+    """)
+    return
+
+
+@app.cell
+def _(ask):
+    ask("""
+        SELECT county, round(avg(income_per_capita_dollars), 2) AS avg_income
+        FROM towns
+        GROUP BY county
+        ORDER BY avg_income DESC
+    """)
+    return
+
+
+@app.cell
+def _(pl, town_rows):
+    (
+        town_rows
+        .group_by("county")
+        .agg(pl.col("income_per_capita_dollars").mean().round(2).alias("avg_income"))
+        .sort("avg_income", descending=True)
+    )
     return
 
 
