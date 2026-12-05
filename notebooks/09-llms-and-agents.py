@@ -395,7 +395,7 @@ def _():
 def _(MODEL, SENTENCE, client, mo, text_of):
     first_request = {
         "model": MODEL,
-        "max_tokens": 300,
+        "max_tokens": 3000,
         "thinking": {"type": "disabled"},
         "messages": [{"role": "user", "content": SENTENCE}],
     }
