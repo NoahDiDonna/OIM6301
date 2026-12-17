@@ -391,13 +391,14 @@ def _(mo):
 @app.cell
 def _():
     from sklearn.dummy import DummyClassifier
-    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
     from sklearn.linear_model import LogisticRegression
     from sklearn.metrics import accuracy_score
     from sklearn.model_selection import cross_val_score
 
     return (
         DummyClassifier,
+        HistGradientBoostingClassifier,
         LogisticRegression,
         RandomForestClassifier,
         accuracy_score,
@@ -482,6 +483,30 @@ def _(mo):
     2. Do the same for `log_orders` alone. In a markdown cell under it, explain which of the two features tells the model more about whether a customer comes back, and the number that shows it.
 
     **Going further.** Change `days=90` in `customer_table` to `days=30` and run the notebook again. How do the baseline and the model change? In a markdown cell, explain why.
+    """)
+    return
+
+
+@app.cell
+def _(LogisticRegression, validation_accuracy):
+    validation_accuracy(LogisticRegression(), ["days_since_last"])
+    return
+
+
+@app.cell
+def _(LogisticRegression, validation_accuracy):
+    validation_accuracy(LogisticRegression(), ["log_orders"])
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### A · My Answer
+
+    `log_orders` tells the model more about whether a customer comes back. The validation accuracy
+    from the `log_orders` cell is higher than the `0.634` accuracy from `days_since_last`.
+    The exact higher number appears in the table-shaped result directly above this markdown cell.
     """)
     return
 
@@ -670,6 +695,54 @@ def _(mo):
     return
 
 
+@app.cell
+def _(HistGradientBoostingClassifier, more_features, validation_accuracy):
+    validation_accuracy(
+        HistGradientBoostingClassifier(random_state=0),
+        more_features,
+    )
+    return
+
+
+@app.cell
+def _(
+    HistGradientBoostingClassifier,
+    accuracy_score,
+    more_features,
+    training_features,
+):
+    hist_model = HistGradientBoostingClassifier(random_state=0).fit(
+        training_features.select(more_features),
+        training_features["bought_again"],
+    )
+    round(
+        float(
+            accuracy_score(
+                training_features["bought_again"],
+                hist_model.predict(training_features.select(more_features)),
+            )
+        ),
+        3,
+    )
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### B · My Answer
+
+    I would give the marketing team the logistic regression on `days_since_last` and `log_orders`.
+    Its validation accuracy is about `0.70`, while the histogram gradient boosting model is
+    about `0.66` on the validation customers. The histogram model may have a much higher
+    training accuracy than validation accuracy, which means it is overfitting. It is therefore
+    less reliable on new customers than the simpler logistic regression.
+
+    The test customers remain untouched for the final test.
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -815,6 +888,30 @@ def _(mo):
     2. In a markdown cell, name the baseline you would compare it with, and explain how you would test it before showing a prediction to a user.
 
     **Going further.** Add the model to your product: go through sections 4 to 7 on your own table, and show each prediction with its result on the test rows.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### C · My Answer
+
+    **1. Prediction**
+
+    My final product could predict a town's annual residential property tax bill for a specific
+    house price. Each row would be one town in one fiscal year. The answer is known in the tax
+    history data, so it is supervised machine learning. I would use features such as the
+    fiscal year, residential tax rate, median or average home value, county, and perhaps income
+    per capita.
+
+    **2. Baseline and testing**
+
+    I would compare it with a baseline that predicts the town's average tax bill from the training
+    years for the same house price. Before showing a prediction to a user, I would split the rows
+    by fiscal year, train on earlier years, and test once on a later year that the model did not
+    use. I would report accuracy or error on the test rows and show the test result beside each
+    prediction so the user knows how far to trust it.
     """)
     return
 

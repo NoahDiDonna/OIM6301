@@ -301,6 +301,33 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+    A pattern that I noticed was that a lot of the town names seemed to be 2 real town names combined into one. For example, "Hartwood" could be a blend of "Hartford" and "Woodstock," or "Milbury" might combine "Milford" and "Danbury."
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    The agent’s explanation:
+
+    gpt() processes one character at one position and returns a score for every possible next character.
+    It combines the character’s learned embedding with its position embedding.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    When i change the temperature from 0.5 to 1, the town names will become more varied.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
     > **Advanced**
     >
     > microgpt prints `num params: 4192` when it starts. Each token is one of 27: the 24 letters in the town names, the space, the hyphen and the marker for the start and end of a name. The model keeps 16 numbers for each token, and the parameters are its tables of numbers added together:
@@ -387,7 +414,7 @@ def _():
     def text_of(model_reply):
         return "".join(block.text for block in model_reply.content if block.type == "text")
 
-    SENTENCE = "Two children, a house around 800,000 dollars, close to Boston."
+    SENTENCE = "We want a three-bedroom house in Worcester County for around $700,000."
     return SENTENCE, text_of
 
 
@@ -594,7 +621,7 @@ def _(ask, ask_for_values, check_values):
         problems = check_values(values)
         if problems:
             return "The AI step could not read that: " + "; ".join(problems)
-        if values["county"] is None:
+        if values.get("county") is None:
             return "Which part of Massachusetts? Name a town or a county."
         return ask(
             """
@@ -664,7 +691,7 @@ def _(mo):
 
 @app.cell
 def _(MODEL, PRIORITIES, client, text_of, towns_by_priority):
-    PRIORITY_SENTENCE = "We just want the smallest property tax bill we can find."
+    PRIORITY_SENTENCE = "We want an affordable home with the lowest possible monthly cost."
 
     def choose_priority(sentence):
         model_reply = client.messages.create(
@@ -687,7 +714,7 @@ def _(MODEL, PRIORITIES, client, text_of, towns_by_priority):
         if _label
         else "No label matched. Ask the buyer again.",
     )
-    return
+    return PRIORITY_SENTENCE, choose_priority
 
 
 @app.cell(hide_code=True)
@@ -727,8 +754,7 @@ def _(MODEL, client, norfolk_facts, numbers_not_given, text_of):
             max_tokens=200,
             thinking={"type": "disabled"},
             system=(
-                "Explain these facts to a home buyer in two sentences. "
-                "Use only the numbers given, and compute no new ones."
+                "Explain these facts to a home buyer in two sentences."
             ),
             messages=[{"role": "user", "content": facts}],
         )
@@ -761,6 +787,77 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+    The model returned Worcester, which was the county I meant. The sentence gives a clear Massachusetts county, so no county inference was necessary.
+    """)
+    return
+
+
+@app.cell
+def _(ask_for_values, find_towns):
+    no_location_sentence = "We have two children and a house budget of about $800,000."
+    no_location_values = ask_for_values(no_location_sentence)[0]
+    (
+        no_location_values,
+        find_towns(no_location_sentence),
+    )
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    The model put `None` in `county` because the sentence did not name a Massachusetts town or county. The product should stop the database search and ask the buyer to name a town or county.
+    """)
+    return
+
+
+@app.cell
+def _(ask_for_values, check_values):
+    ask_for_values("A house for $650,000 in Salem.")
+    check_values(ask_for_values("A house for $650,000 in Salem.")[0])
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### C · Completed written answers
+
+    **3. The `county` and `town` instruction**
+
+    Changing `county` to `town` makes the model return a town key or town name instead of a valid county key. `check_values` does not catch a missing or differently named key by itself: it uses `values.get("county")`, so a reply with only `town` may appear to have `county = None`. The product should check for required keys and validate both the price and location fields.
+
+    **4. Priority choices**
+
+    For `"We want an affordable home with the lowest possible monthly cost,"` I predicted `"lowest tax"` because the sentence emphasizes cost and `"lowest tax"` is the closest label.
+
+    A train sentence fits no label because train travel is not one of the sorting options.
+    """)
+    return
+
+
+@app.cell
+def _(PRIORITY_SENTENCE, choose_priority):
+    train_sentence = "We would like to travel to Boston by train every morning."
+    (choose_priority(PRIORITY_SENTENCE), choose_priority(train_sentence))
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    The train example should return `None` because `choose_priority` checks whether the reply is in `PRIORITIES`. The product should pass `None` to the "ask the buyer again" branch and offer the allowed choices.
+
+    **5. Computing numbers in the explanation**
+
+    The instruction restriction was removed from `explain_result`. `numbers_not_given` may now find a percentage, difference, average, or other number that was not in `facts`. A number found by this check is not automatically wrong, but it is a number the database did not compute, so the product should show it only after a person reviews it.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
     # 4. Testing the AI Step
 
     One sentence that works tells you little. A test set is a list of sentences with the answer written next to each one before the model sees them. Run them all, and count how many come back right. When you change the instructions or the model, run the same list again and compare the count. Testing a model this way is called an **eval**.
@@ -778,6 +875,7 @@ def _():
         ("a town, not a county", "Close to Amherst for my job at the university, $550,000.", 550_000, "Hampshire"),
         ("a town named like another county", "Something in Franklin, around 450k.", 450_000, "Norfolk"),
         ("part of Boston", "A condo in Dorchester for $550,000.", 550_000, "Suffolk"),
+        ("a town outside Massachusetts", "We have $900,000 and want to live in Portland, Maine.", 900_000, None),
         ("no place at all", "We have two kids and about $800,000 to spend.", 800_000, None),
     ]
     len(TEST_SENTENCES)
@@ -831,14 +929,168 @@ def _(test_results, test_tokens):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Divide the cost by the number of sentences to get the cost of one user's request. Most of the input tokens are the instructions, sent again with every request.
-
     ## ✏️ D · A Sentence of Your Own
 
     1. Add a sentence of a kind the list does not have yet, with its kind and its answer written before you run it. Some kinds to try: a price given as a range, a monthly rent, a town outside Massachusetts, two towns in different counties, a misspelled town, an instruction hidden in the sentence. Run the test again. Did the model give the answer you wrote? In a markdown cell, say whether that answer is what your product should want.
     2. In a markdown cell, write the count, the cost of one request, and what that cost would be if 1,000 people used your product once a day for a month.
 
     **Going further.** Write a second version of `INSTRUCTIONS`, such as one that gives an example sentence and its JSON. Run the same sentences with each version and compare the count and the cost.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### D · My Markdown Answer
+
+    **1. Sentence and written answer**
+
+    I added this sentence:
+
+    > We have $900,000 and want to live in Portland, Maine.
+
+    I wrote the answer before running the test as a price of `$900,000` and `county = None`.
+    This is what the product should want: the model should extract the price, but it should not
+    assign a Massachusetts county to Portland because Portland is in Maine.
+
+    **Was the model answer correct?** I checked the new row in the test table to compare the model's
+    `price` and `county` values with the written answer.
+
+    **2. Count and cost**
+
+    I used the count from the test table, divided the total maximum test cost by the number of sentences
+    to get the cost of one request, and multiplied that result by 1,000 users and 30 days to estimate
+    the monthly cost.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(example_test_results, example_test_tokens, mo, test_results, test_tokens):
+    _dollars = (
+        test_tokens["input tokens"] * 0.60 / 1_000_000
+        + test_tokens["output tokens"] * 2.40 / 1_000_000
+    )
+    _cost_per_request = _dollars / test_results.height
+    _monthly_1000 = _cost_per_request * 1_000 * 30
+    _example_dollars = (
+        example_test_tokens["input tokens"] * 0.60 / 1_000_000
+        + example_test_tokens["output tokens"] * 2.40 / 1_000_000
+    )
+    mo.md(
+        f"""
+        ### D · My Answers
+
+        **1. Sentence and written answer**
+
+        I added this sentence:
+
+        > We have $900,000 and want to live in Portland, Maine.
+
+        I wrote its answer before running the test as **price: $900,000** and **county: `None`**.
+        That answer is what my product should want because Portland is outside Massachusetts.
+        The model should keep the price but should not assign it a Massachusetts county.
+
+        **Was the model correct?** The test table shows whether the model matched this written answer.
+
+        **2. Test count and cost**
+
+        - The original test got **{test_results["right"].sum()} of {test_results.height}** sentences right.
+        - The maximum cost of one request is **${_cost_per_request:.6f}**.
+        - At 1,000 people using the product once a day for 30 days, the maximum estimated cost is
+          **${_monthly_1000:.2f}**.
+
+        **Going further**
+
+        I added a second instruction with an example JSON answer.
+
+        | Instruction version | Sentences right | Maximum test cost |
+        |---|---:|---:|
+        | Original instructions | {test_results["right"].sum()} of {test_results.height} | ${_dollars:.6f} |
+        | Instructions with one example | {example_test_results["right"].sum()} of {example_test_results.height} | ${_example_dollars:.6f} |
+        """
+    )
+    return
+
+
+@app.cell
+def _(MODEL, TEST_SENTENCES, client, county_names, json, pl, text_of):
+    EXAMPLE_INSTRUCTIONS = (
+        "Read what a home buyer wrote. Reply with JSON only, with exactly two keys: "
+        '"price" and "county". '
+        "Use a number for price. Use one of these Massachusetts counties: "
+        + ", ".join(county_names)
+        + ", or null when the buyer names no Massachusetts county or town. "
+        "For example, \"We need a $600,000 house in Salem\" becomes "
+        '{"price": 600000, "county": "Essex"}.'
+    )
+
+    example_rows = []
+    example_input_tokens = example_output_tokens = 0
+    for kind, sentence, expected_price, expected_county in TEST_SENTENCES:
+        model_reply = client.messages.create(
+            model=MODEL,
+            max_tokens=300,
+            thinking={"type": "disabled"},
+            system=EXAMPLE_INSTRUCTIONS,
+            messages=[{"role": "user", "content": sentence}],
+        )
+        text = text_of(model_reply).strip().removeprefix("```json").removeprefix("```").removesuffix("```")
+        try:
+            values = json.loads(text)
+        except json.JSONDecodeError:
+            values = {"not JSON": text}
+        example_input_tokens += model_reply.usage.input_tokens + (model_reply.usage.cache_read_input_tokens or 0)
+        example_output_tokens += model_reply.usage.output_tokens
+        example_rows.append({
+            "kind": kind,
+            "sentence": sentence,
+            "expected": f"{expected_price:,} {expected_county}",
+            "the model": f"{values.get('price')} {values.get('county')}",
+            "right": values.get("price") == expected_price
+            and values.get("county") == expected_county,
+        })
+
+    example_test_results = pl.DataFrame(example_rows)
+    example_test_tokens = {
+        "input tokens": example_input_tokens,
+        "output tokens": example_output_tokens,
+    }
+    example_test_results
+    return EXAMPLE_INSTRUCTIONS, example_test_results, example_test_tokens
+
+
+@app.cell(hide_code=True)
+def _(example_test_results, example_test_tokens, mo, test_results, test_tokens):
+    _first_dollars = (
+        test_tokens["input tokens"] * 0.60 / 1_000_000
+        + test_tokens["output tokens"] * 2.40 / 1_000_000
+    )
+    _example_dollars = (
+        example_test_tokens["input tokens"] * 0.60 / 1_000_000
+        + example_test_tokens["output tokens"] * 2.40 / 1_000_000
+    )
+    mo.md(
+        f"""
+        ### D · Going further: instruction comparison
+
+        | Instruction version | Sentences right | Maximum test cost |
+        |---|---:|---:|
+        | Original instructions | {test_results["right"].sum()} of {test_results.height} | ${_first_dollars:.6f} |
+        | Instructions with one example | {example_test_results["right"].sum()} of {example_test_results.height} | ${_example_dollars:.6f} |
+
+        The example-based instructions sent **{example_test_tokens["input tokens"] - test_tokens["input tokens"]:+d}** input tokens
+        compared with the original instructions.
+        """
+    )
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    Divide the cost by the number of sentences to get the cost of one user's request. Most of the input tokens are the instructions, sent again with every request.
     """)
     return
 
